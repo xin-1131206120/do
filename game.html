@@ -1,0 +1,218 @@
+<!DOCTYPE html>
+<html lang="zh-Hant">
+<head>
+  <meta charset="UTF-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>角色圖片與音效互動網頁</title>
+  <style>
+    * {
+      box-sizing: border-box;
+      margin: 0;
+      padding: 0;
+    }
+
+    body {
+      font-family: -apple-system, BlinkMacSystemFont, "Segoe UI", Roboto, "Helvetica Neue", Arial, sans-serif;
+      background-color: #f4f6f9;
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      justify-content: center;
+      min-height: 100vh;
+      padding: 20px;
+    }
+
+    .container {
+      background: #ffffff;
+      padding: 40px 30px;
+      border-radius: 16px;
+      box-shadow: 0 10px 25px rgba(0, 0, 0, 0.08);
+      display: flex;
+      flex-direction: column;
+      align-items: center;
+      max-width: 420px;
+      width: 100%;
+    }
+
+    /* 對應你提供的 123.png 示意圖中的上方方框 */
+    .display-box {
+      width: 240px;
+      height: 300px;
+      border: 4px solid #000000;
+      border-radius: 8px;
+      display: flex;
+      align-items: center;
+      justify-content: center;
+      margin-bottom: 24px;
+      overflow: hidden;
+      background-color: #fafafa;
+      position: relative;
+    }
+
+    .display-box img {
+      max-width: 100%;
+      max-height: 100%;
+      object-fit: contain;
+      display: none;
+    }
+
+    .placeholder-text {
+      color: #888;
+      font-size: 16px;
+      text-align: center;
+      padding: 10px;
+    }
+
+    /* 載入中提示 */
+    .loading {
+      position: absolute;
+      inset: 0;
+      background: rgba(255, 255, 255, 0.85);
+      display: none;
+      align-items: center;
+      justify-content: center;
+      font-weight: bold;
+      color: #333;
+      font-size: 16px;
+    }
+
+    /* 對應你提供的 123.png 示意圖中的下方 1 2 3 按鈕 */
+    .button-group {
+      display: flex;
+      justify-content: space-between;
+      width: 240px;
+      gap: 16px;
+    }
+
+    .num-btn {
+      flex: 1;
+      font-size: 32px;
+      font-weight: bold;
+      padding: 12px 0;
+      border: 2px solid #000;
+      background-color: #fff;
+      color: #000;
+      border-radius: 10px;
+      cursor: pointer;
+      transition: all 0.2s ease;
+    }
+
+    .num-btn:hover {
+      background-color: #000;
+      color: #fff;
+      transform: translateY(-2px);
+    }
+
+    .num-btn:active {
+      transform: translateY(0);
+    }
+
+    .num-btn.active {
+      background-color: #007bff;
+      border-color: #007bff;
+      color: #fff;
+    }
+
+    .num-btn:disabled {
+      opacity: 0.5;
+      cursor: not-allowed;
+    }
+
+    .status-text {
+      margin-top: 16px;
+      font-size: 14px;
+      color: #555;
+      min-height: 20px;
+    }
+  </style>
+</head>
+<body>
+
+  <div class="container">
+    <!-- 上方顯示框 -->
+    <div class="display-box">
+      <div class="placeholder-text" id="placeholder">請點擊下方按鈕 1、2 或 3</div>
+      <img id="character-img" src="" alt="角色圖片">
+      <div class="loading" id="loading">載入音效中...</div>
+    </div>
+
+    <!-- 下方按鈕 1 2 3 -->
+    <div class="button-group">
+      <button class="num-btn" onclick="selectCharacter('1', this)">1</button>
+      <button class="num-btn" onclick="selectCharacter('2', this)">2</button>
+      <button class="num-btn" onclick="selectCharacter('3', this)">3</button>
+    </div>
+
+    <div class="status-text" id="status"></div>
+  </div>
+
+  <!-- 隱藏的音效播放器 -->
+  <audio id="audio-player"></audio>
+
+  <script>
+    // ★★★ 請將這裡換成你部署後取得的 Google Apps Script 網頁應用程式網址 ★★★
+    const GAS_URL = '';
+https://script.google.com/macros/s/AKfycbwqJdbU0UFZVcNfrvp4nNKWbXJfsyVDIFDko65MuQiW8TV809P8CXevD6wdNtciiKK9/exec
+    // 對應 GitHub 同資料夾內的本地圖片檔名
+    const localImages = {
+      '1': 'Doraemon.png',
+      '2': 'hellokitty.png',
+      '3': 'maruko.png'
+    };
+
+    const imgEl = document.getElementById('character-img');
+    const placeholderEl = document.getElementById('placeholder');
+    const loadingEl = document.getElementById('loading');
+    const statusEl = document.getElementById('status');
+    const audioPlayer = document.getElementById('audio-player');
+    const buttons = document.querySelectorAll('.num-btn');
+
+    async function selectCharacter(id, clickedBtn) {
+      // 更新按鈕選取狀態
+      buttons.forEach(btn => {
+        btn.classList.remove('active');
+        btn.disabled = true;
+      });
+      clickedBtn.classList.add('active');
+
+      // 先切換顯示對應的圖片 (速度最快)
+      placeholderEl.style.display = 'none';
+      imgEl.src = localImages[id];
+      imgEl.style.display = 'block';
+      loadingEl.style.display = 'flex';
+      statusEl.textContent = '正在向 GAS 後端請求音效...';
+
+      try {
+        // 呼叫 Google Apps Script 後端 API
+        const response = await fetch(`${GAS_URL}?id=${id}`);
+        if (!response.ok) throw new Error('網路回應錯誤');
+        
+        const data = await response.json();
+
+        if (data.status === 'success') {
+          // 如果後端也有回傳圖片 Data URL，就使用後端的
+          if (data.imageUrl) {
+            imgEl.src = data.imageUrl;
+          }
+
+          // 設定並播放音效
+          audioPlayer.src = data.audioUrl;
+          audioPlayer.currentTime = 0;
+          await audioPlayer.play();
+
+          statusEl.textContent = `目前顯示：${data.name}（播放中）`;
+        } else {
+          statusEl.textContent = `錯誤：${data.message || data.error}`;
+        }
+      } catch (error) {
+        console.error(error);
+        statusEl.textContent = '無法連線至 GAS 後端，請確認網址與權限設定。';
+      } finally {
+        loadingEl.style.display = 'none';
+        buttons.forEach(btn => btn.disabled = false);
+      }
+    }
+  </script>
+
+</body>
+</html>
